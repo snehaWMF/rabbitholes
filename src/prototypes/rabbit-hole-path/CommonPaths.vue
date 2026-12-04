@@ -35,7 +35,7 @@ const noData = computed(() => props.paths !== null && !topIn.value && !topOut.va
   -->
   <section class="common-paths" aria-labelledby="common-paths-heading">
     <h2 id="common-paths-heading" class="common-paths__heading">
-      Other readers' paths
+      Readers' paths
       <button v-if="props.hideable" type="button" class="common-paths__hide" @click="emit('hide')">
         hide
       </button>
