@@ -10,9 +10,11 @@ interface Props {
   cameFrom?: string | null
   /** Show a "hide" button by the heading (desktop sidebar). */
   hideable?: boolean
+  /** With no popular path: a linked article few people read, to try instead. */
+  lessTraveled?: string | null
 }
 
-const props = withDefaults(defineProps<Props>(), { cameFrom: null, hideable: false })
+const props = withDefaults(defineProps<Props>(), { cameFrom: null, hideable: false, lessTraveled: null })
 
 const emit = defineEmits<{
   go: [title: string]
@@ -39,9 +41,20 @@ const noData = computed(() => props.paths !== null && !topIn.value && !topOut.va
       </button>
     </h2>
 
-    <p v-if="noData" class="common-paths__line common-paths__line--empty">
-      No popular path found for this article. You've wandered off the beaten path.
-    </p>
+    <template v-if="noData">
+      <p class="common-paths__line common-paths__line--empty">
+        No popular path found for this article.
+      </p>
+      <p v-if="props.lessTraveled" class="common-paths__line">
+        Off the beaten path:
+        <a
+          class="common-paths__link"
+          :href="`#${encodeURIComponent(props.lessTraveled)}`"
+          @click.prevent="emit('go', props.lessTraveled)"
+          >{{ props.lessTraveled }}</a
+        >
+      </p>
+    </template>
 
     <p v-if="topIn" class="common-paths__line">
       {{ sameAsReader ? 'Like you, most readers come here from' : 'Most readers come here from' }}

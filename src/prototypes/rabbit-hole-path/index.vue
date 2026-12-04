@@ -34,6 +34,7 @@ import RabbitHoleTrail from './RabbitHoleTrail.vue'
 import TableOfContents, { type TocSection } from './TableOfContents.vue'
 import { mainImage, tintFromImage, type Tint } from './imageColor'
 import UserMenu from './UserMenu.vue'
+import { lessTraveledPath } from './lessTraveled'
 import { useClickstream } from './useClickstream'
 import { consumePageLoad } from './pageReload'
 import { useAlwaysLoggedIn } from './useLoggedIn'
@@ -148,6 +149,24 @@ const { steps, trail, depth, current, ended, offPath, revisited, article, visit,
   useRabbitHole(titleFromQuery() ?? START_ARTICLE, branching)
 
 const { paths } = useClickstream(article)
+
+/** The links in the article being read, once it has loaded. */
+const pageLinks = ref<{ article: string; links: string[] } | null>(null)
+/**
+ * No popular path for this article: offer a less traveled one instead — the
+ * linked article read least lately. `null` until found (or when there's a popular path).
+ */
+const lessTraveled = ref<string | null>(null)
+watch(
+  [paths, pageLinks],
+  async ([p, page]) => {
+    lessTraveled.value = null
+    const noPath = p !== null && !p.in?.[0] && !p.out?.[0]
+    if (!noPath || !page || page.article !== article.value) return
+    const found = await lessTraveledPath(page.article, page.links)
+    if (page.article === article.value) lessTraveled.value = found
+  },
+)
 /** The step before this one in the reader's own trail, to compare with everyone else's. */
 const cameFrom = computed(() =>
   ended.value || offPath.value ? null : (trail.value[steps.value[current.value]?.parent ?? -1] ?? null),
@@ -263,6 +282,8 @@ async function shareAndStop() {
  * it again takes it back out. Saved pages are marked in the trail.
  */
 const toast = useToast()
+/* Toasts belong to this visit of the page: don't bring them back on the way in from saved items. */
+onBeforeUnmount(() => toast.clear())
 const savedArticles = ref<string[]>(collectionArticles())
 const isSaved = computed(() => savedArticles.value.includes(article.value))
 
@@ -364,12 +385,15 @@ async function tintBar(root: HTMLElement) {
 function onParserReady(root: HTMLElement) {
   void tintBar(root)
   // What this article links to: the next trail step must be one of these.
-  setLinks(
-    article.value,
-    [...root.querySelectorAll<HTMLAnchorElement>('a[href]')]
-      .map(articleTitleFromLink)
-      .filter((t): t is string => !!t),
-  )
+  const links = [...root.querySelectorAll<HTMLAnchorElement>('a[href]')]
+    .map(articleTitleFromLink)
+    .filter((t): t is string => !!t)
+  setLinks(article.value, links)
+  // For a less traveled path, prefer links in the article's own text.
+  const proseLinks = [...root.querySelectorAll<HTMLAnchorElement>('p a[href]')]
+    .map(articleTitleFromLink)
+    .filter((t): t is string => !!t)
+  pageLinks.value = { article: article.value, links: proseLinks.length ? proseLinks : links }
   const headings = [...root.querySelectorAll<HTMLElement>('h2[id]')]
   tocSections.value = headings.map((h) => ({ id: h.id, text: h.textContent?.trim() ?? '' }))
   activeSection.value = null
@@ -537,6 +561,7 @@ function onArticleClick(event: MouseEvent) {
             hideable
             :paths="paths"
             :came-from="cameFrom"
+            :less-traveled="lessTraveled"
             @go="goTo"
             @hide="showPaths = false"
           />
@@ -550,6 +575,7 @@ function onArticleClick(event: MouseEvent) {
       :mode="mobileBarMode"
       :heading="savedHole ? 'Saved rabbit hole' : undefined"
       :saved-next="savedNext"
+      :saved-view="!!savedHole"
       :ended="savedHole ? false : ended"
       :off-path="savedHole ? false : offPath"
       :revisited="!savedHole && revisited !== null"
@@ -559,6 +585,7 @@ function onArticleClick(event: MouseEvent) {
       :tint="barTint"
       :paths="paths"
       :came-from="cameFrom"
+      :less-traveled="lessTraveled"
       @start="start"
       @go="goTo"
     >

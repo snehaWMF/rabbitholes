@@ -73,7 +73,7 @@ const items = computed<Item[]>(() => {
 
 const shown = items
 
-/** The rabbit hole just saved (`?saved=<createdAt>`): marked, and scrolled to. */
+/** The rabbit hole just saved (`?saved=<createdAt>`): scrolled to. */
 const justSaved = typeof route.query.saved === 'string' ? `hole-${route.query.saved}` : null
 
 onMounted(async () => {
@@ -142,7 +142,6 @@ function select(item: Item) {
           <button
             type="button"
             class="saved__card"
-            :class="{ 'saved__card--new': item.key === justSaved }"
             @click="select(item)"
           >
             <!-- Pictures: a saved page's lead image; a rabbit hole's first and last, side by side. -->
@@ -255,12 +254,6 @@ function select(item: Item) {
   outline-offset: 1px;
 }
 
-/* The rabbit hole just saved: a progressive edge so it's easy to spot. */
-.saved__card--new {
-  border-color: var(--border-color-progressive, #36c);
-  box-shadow: inset 0 0 0 1px var(--border-color-progressive, #36c);
-}
-
 .saved__image {
   position: relative;
   display: flex;
@@ -340,11 +333,6 @@ function select(item: Item) {
   padding: var(--spacing-100, 16px) 0;
   border: 0;
   border-radius: 0;
-}
-
-[data-skin='mobile'] .saved__card--new {
-  box-shadow: inset 4px 0 0 var(--border-color-progressive, #36c);
-  padding-inline-start: var(--spacing-75, 12px);
 }
 
 [data-skin='mobile'] .saved__image {

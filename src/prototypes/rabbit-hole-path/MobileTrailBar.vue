@@ -24,6 +24,8 @@ interface Props {
    * most readers go. `undefined`: not looking at one, or this page isn't in it.
    */
   savedNext?: string | null
+  /** Looking at a saved rabbit hole: the bar is about it, never other readers' paths. */
+  savedView?: boolean
   /** Colour from the article's main image; without one the bar is the header's grey. */
   tint?: Tint | null
   /** Which feature's bar to show. */
@@ -43,16 +45,20 @@ interface Props {
   paths?: ArticlePaths | null
   /** The article the reader followed a link from, if any. */
   cameFrom?: string | null
+  /** With no popular path: a linked article few people read, to try instead. */
+  lessTraveled?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
   tint: null,
   paths: null,
   cameFrom: null,
+  lessTraveled: null,
   offPath: false,
   revisited: false,
   heading: 'Your rabbit hole',
   savedNext: undefined,
+  savedView: false,
 })
 
 /* Only the collapsed bar takes the colour; the open sheet stays plain for reading. */
@@ -159,7 +165,18 @@ watch(open, (value) => document.body.classList.toggle('trail-sheet-open', value)
       <!-- Other readers' paths: one line, where most readers go next. -->
       <div v-if="showPathsBar" class="trail-bar__paths">
         <div class="trail-bar__paths-text">
-          <p v-if="!topOut" class="trail-bar__path">No popular path found for this article.</p>
+          <p v-if="!topOut" class="trail-bar__path">
+            No popular path found for this article.
+            <template v-if="props.lessTraveled">
+              Off the beaten path:
+              <a
+                class="trail-bar__path-link"
+                :href="`#${encodeURIComponent(props.lessTraveled)}`"
+                @click.prevent="emit('go', props.lessTraveled)"
+                >{{ props.lessTraveled }}</a
+              >
+            </template>
+          </p>
           <p v-else class="trail-bar__path">
             Most readers go next to
             <a
@@ -184,9 +201,9 @@ watch(open, (value) => document.body.classList.toggle('trail-sheet-open', value)
       <!-- Both: where most readers go next, and the rabbit hole in a small section on the right. -->
       <div v-if="props.mode === 'both'" v-show="!open" class="trail-bar__both">
         <p class="trail-bar__path trail-bar__both-paths">
-          <template v-if="props.savedNext !== undefined">
+          <template v-if="props.savedView || props.savedNext !== undefined">
             <template v-if="props.savedNext">
-              You went next to
+              Next in your rabbit hole:
               <a
                 class="trail-bar__path-link"
                 :href="`#${encodeURIComponent(props.savedNext)}`"
@@ -194,10 +211,22 @@ watch(open, (value) => document.body.classList.toggle('trail-sheet-open', value)
                 >{{ props.savedNext }}</a
               >
             </template>
-            <template v-else>Your rabbit hole ended here</template>
+            <template v-else-if="props.savedNext === null">Your rabbit hole ends here</template>
+            <template v-else>This page isn't in your rabbit hole</template>
           </template>
           <template v-else-if="props.paths === null" />
-          <template v-else-if="!topOut">No popular path found for this article.</template>
+          <template v-else-if="!topOut">
+            No popular path found for this article.
+            <template v-if="props.lessTraveled">
+              Off the beaten path:
+              <a
+                class="trail-bar__path-link"
+                :href="`#${encodeURIComponent(props.lessTraveled)}`"
+                @click.prevent="emit('go', props.lessTraveled)"
+                >{{ props.lessTraveled }}</a
+              >
+            </template>
+          </template>
           <template v-else>
             Most readers go next to
             <a
