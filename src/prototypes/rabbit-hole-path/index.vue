@@ -409,17 +409,6 @@ function startFromSaved() {
   start()
 }
 
-/*
- * "hide" on a saved rabbit hole just hides it: the sidebar is left empty
- * rather than filling up with the reader's own rabbit hole or other readers'
- * paths (both can be turned back on in prototype settings).
- */
-function hideSavedHole() {
-  showTrail.value = false
-  showPaths.value = false
-  closeSavedHole()
-}
-
 function closeSavedHole() {
   const query = { ...route.query }
   delete query.hole
@@ -592,6 +581,10 @@ function onArticleClick(event: MouseEvent) {
       </div>
 
       <aside v-if="!isMobile" class="rabbit-holes__aside">
+        <!--
+          "hide" is shown on each module only to demonstrate it: it does nothing,
+          as there's no way yet to bring a hidden module back.
+        -->
         <div v-if="isLoggedIn" class="rabbit-holes__rail">
           <RabbitHoleTrail
             v-if="savedHole"
@@ -604,7 +597,6 @@ function onArticleClick(event: MouseEvent) {
             :ended="false"
             :saved="savedArticles"
             @revisit="openSavedStep"
-            @hide="hideSavedHole"
             @share="shareSaved"
             @start="startFromSaved"
           />
@@ -628,7 +620,6 @@ function onArticleClick(event: MouseEvent) {
             @start="start"
             @looking="setLooking"
             @go="goTo"
-            @hide="showTrail = false"
           />
           <CommonPaths
             v-if="showPaths && !savedHole"
@@ -637,7 +628,6 @@ function onArticleClick(event: MouseEvent) {
             :came-from="cameFrom"
             :less-traveled="lessTraveled"
             @go="goTo"
-            @hide="showPaths = false"
           />
         </div>
       </aside>
@@ -678,7 +668,6 @@ function onArticleClick(event: MouseEvent) {
         :saved="savedArticles"
         :fit="false"
         @revisit="openSavedStep"
-        @hide="hideSavedHole"
         @share="shareSaved"
         @start="startFromSaved"
       />
