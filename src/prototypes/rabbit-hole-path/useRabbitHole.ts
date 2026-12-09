@@ -20,8 +20,24 @@ export interface Step {
   parent: number | null
 }
 
-export function useRabbitHole(startArticle: string, branching: Ref<boolean>) {
+/** Noticing rabbit holes: this many links in a row and you're in one. */
+export const RABBIT_HOLE_LINKS = 3
+
+export function useRabbitHole(startArticle: string, branching: Ref<boolean>, noticing: Ref<boolean>) {
   const steps = ref<Step[]>([{ title: startArticle, parent: null }])
+  /**
+   * Noticing rabbit holes: whether the reader has followed enough links in a
+   * row to be in one. Until then the trail is kept quietly, and anything that
+   * breaks the chain starts it again from the page they're on.
+   */
+  const found = ref(false)
+  /** The step where the reader was found to be in a rabbit hole (where they're told). */
+  const foundAt = ref<number | null>(null)
+  /**
+   * Noticing: earlier rabbit holes found this session, most recent first. A
+   * hole ends when the chain breaks; looking starts again from that page.
+   */
+  const holes = ref<Step[][]>([])
   /** Index into `steps` of the reader's place on the path. */
   const current = ref(0)
   /** Tracking off: no trail until the reader selects Start. Every visit starts off. */
@@ -60,6 +76,28 @@ export function useRabbitHole(startArticle: string, branching: Ref<boolean>) {
   function visit(title: string, { step }: { step?: number } = {}) {
     article.value = title
     if (ended.value) return
+
+    // Noticing: one line of links at a time. A link from the last page adds to it;
+    // anything else breaks the chain (keeping it if it was a rabbit hole) and starts again here.
+    if (noticing.value) {
+      const last = steps.value[current.value]
+      if (title === last.title) return
+      if (step === undefined && linksByPage.get(last.title)?.has(title)) {
+        steps.value = [...steps.value, { title, parent: current.value }]
+        current.value = steps.value.length - 1
+        if (!found.value && steps.value.length - 1 >= RABBIT_HOLE_LINKS) {
+          found.value = true
+          foundAt.value = current.value
+        }
+      } else {
+        if (found.value) holes.value = [steps.value, ...holes.value]
+        steps.value = [{ title, parent: null }]
+        current.value = 0
+        found.value = false
+        foundAt.value = null
+      }
+      return
+    }
 
     if (step !== undefined) {
       if (branching.value) {
@@ -104,6 +142,9 @@ export function useRabbitHole(startArticle: string, branching: Ref<boolean>) {
     current.value = 0
     offPath.value = false
     revisited.value = null
+    found.value = false
+    foundAt.value = null
+    holes.value = []
   }
 
   /** End tracking for this session — and forget what was tracked. */
@@ -126,6 +167,9 @@ export function useRabbitHole(startArticle: string, branching: Ref<boolean>) {
     ended,
     offPath,
     revisited,
+    found,
+    foundAt,
+    holes,
     article,
     visit,
     setLinks,

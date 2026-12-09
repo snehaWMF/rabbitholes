@@ -47,6 +47,12 @@ interface Props {
   cameFrom?: string | null
   /** With no popular path: a linked article few people read, to try instead. */
   lessTraveled?: string | null
+  /** Noticing rabbit holes: one switch (in the sheet) in place of Start. */
+  noticing?: boolean
+  /** Noticing: the reader is in a rabbit hole. */
+  found?: boolean
+  /** Noticing: they've just got there, on this page. */
+  justFound?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -59,6 +65,9 @@ const props = withDefaults(defineProps<Props>(), {
   heading: 'Your rabbit hole',
   savedNext: undefined,
   savedView: false,
+  noticing: false,
+  found: false,
+  justFound: false,
 })
 
 /* Only the collapsed bar takes the colour; the open sheet stays plain for reading. */
@@ -89,6 +98,11 @@ const visible = computed(() => hasSheet.value || showPathsBar.value)
 
 /* Both: the rabbit hole's side section reads "Your rabbit hole / N links deep". */
 const depthLabel = computed(() => {
+  if (props.noticing) {
+    if (props.ended) return 'Not looking'
+    if (!props.found) return 'Looking…'
+    if (props.justFound) return "You're in one!"
+  }
   if (props.offPath) return props.revisited ? 'Back in your path' : 'Off the path'
   return `${props.depth} ${props.depth === 1 ? 'link' : 'links'} deep`
 })
@@ -98,14 +112,19 @@ const depthLabel = computed(() => {
  * not started → what Start does; started → what to do next; going → how deep.
  */
 const summary = computed(() => {
+  if (props.noticing) {
+    if (props.ended) return 'Notify when I am in a rabbit hole'
+    if (!props.found) return 'Looking for rabbit holes as you read'
+    if (props.justFound) return `You're in a rabbit hole! ${props.depth} links in a row`
+  }
   if (props.ended) return 'Select Start to see your trail'
   if (props.offPath) return props.revisited ? "You've veered back in your path" : "You've veered off the path"
   if (props.steps <= 1) return 'Follow a link in the article to start going deeper'
   return `${props.depth} ${props.depth === 1 ? 'link' : 'links'} deep`
 })
 
-/* Before Start there's no trail to open, so the bar offers only Start. */
-const canOpen = computed(() => !props.ended)
+/* Before Start there's no trail to open, so the bar offers only Start. Noticing: the sheet holds the switch. */
+const canOpen = computed(() => !props.ended || props.noticing)
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && open.value) open.value = false
@@ -238,7 +257,7 @@ watch(open, (value) => document.body.classList.toggle('trail-sheet-open', value)
           </template>
         </p>
         <button
-          v-if="props.ended"
+          v-if="props.ended && !props.noticing"
           type="button"
           class="trail-bar__side trail-bar__side--start"
           @click="emit('start')"
@@ -285,7 +304,7 @@ watch(open, (value) => document.body.classList.toggle('trail-sheet-open', value)
           </span>
         </div>
         <button
-          v-if="props.ended"
+          v-if="props.ended && !props.noticing"
           type="button"
           class="trail-bar__start"
           @click="emit('start')"
@@ -585,6 +604,11 @@ watch(open, (value) => document.body.classList.toggle('trail-sheet-open', value)
 
 .trail-sheet__body :deep(.rabbit-hole__header) {
   padding-block-end: var(--spacing-50, 8px);
+}
+
+/* The switch stays small; centre it on the taller first line. */
+.trail-sheet__body :deep(.rabbit-hole__switch) {
+  margin-block-start: 3px;
 }
 
 .trail-sheet__body :deep(.rabbit-hole__meta) {

@@ -71,8 +71,13 @@ export function loadCollections(): Collection[] {
   }
 }
 
-export function createCollection(name: string, articles: string[], links?: number): Collection {
-  const collection: Collection = { name, articles, createdAt: new Date().toISOString(), links }
+export function createCollection(
+  name: string,
+  articles: string[],
+  links?: number,
+  createdAt = new Date().toISOString(),
+): Collection {
+  const collection: Collection = { name, articles, createdAt, links }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify([...loadCollections(), collection]))
   } catch {

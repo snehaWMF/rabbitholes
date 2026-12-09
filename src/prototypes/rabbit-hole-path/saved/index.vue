@@ -18,6 +18,7 @@ import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
 
 import { articleSummary } from '../articleSummary'
 import { loadCollections, SAVED_PAGES_COLLECTION } from '../collections'
+import { prototypeHome } from '../variants'
 import { useAlwaysLoggedIn } from '../useLoggedIn'
 
 const USERNAME = 'Username'
@@ -92,7 +93,7 @@ function holeImages(item: HoleItem) {
 }
 
 function open(title: string) {
-  void router.push({ path: '/rabbit-hole-path', query: { article: title.replace(/ /g, '_') } })
+  void router.push({ path: prototypeHome(), query: { article: title.replace(/ /g, '_') } })
 }
 
 /* A rabbit hole opens at its first article, with its path in the sidebar ("Saved rabbit hole"). */
@@ -100,7 +101,7 @@ function select(item: Item) {
   if (item.kind === 'page') open(item.title)
   else
     void router.push({
-      path: '/rabbit-hole-path',
+      path: prototypeHome(),
       query: { article: item.first.replace(/ /g, '_'), hole: item.key.replace(/^hole-/, '') },
     })
 }

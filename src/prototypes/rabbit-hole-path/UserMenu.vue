@@ -22,6 +22,7 @@ const props = defineProps<Props>()
 const showTrail = defineModel<boolean>('showTrail', { required: true })
 const showPaths = defineModel<boolean>('showPaths', { required: true })
 const branching = defineModel<boolean>('branching', { default: false })
+const noticing = defineModel<boolean>('noticing', { default: false })
 
 const open = ref(false)
 const anchor = ref<InstanceType<typeof CdxButton> | null>(null)
@@ -53,6 +54,7 @@ const anchor = ref<InstanceType<typeof CdxButton> | null>(null)
         v-model:show-trail="showTrail"
         v-model:show-paths="showPaths"
         v-model:branching="branching"
+        v-model:noticing="noticing"
       />
     </CdxPopover>
   </span>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { CdxIcon } from '@wikimedia/codex'
+import { CdxIcon, CdxToggleSwitch } from '@wikimedia/codex'
 import { cdxIconPlay, cdxIconShare, cdxIconStop } from '@wikimedia/codex-icons'
 
 import type { Step } from './useRabbitHole'
@@ -33,6 +33,14 @@ interface Props {
    * mobile sheet, which scrolls as a whole.
    */
   fit?: boolean
+  /** Noticing rabbit holes: a switch in place of Start / End; the trail shows once one is found. */
+  noticing?: boolean
+  /** Noticing: the reader has followed enough links in a row to be in a rabbit hole. */
+  found?: boolean
+  /** Noticing: they've just got there — this is the page to tell them on. */
+  justFound?: boolean
+  /** Noticing: earlier rabbit holes found this session, most recent first. */
+  holes?: Step[][]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -44,6 +52,10 @@ const props = withDefaults(defineProps<Props>(), {
   branching: false,
   heading: 'Your rabbit hole',
   readonly: false,
+  noticing: false,
+  found: false,
+  justFound: false,
+  holes: () => [],
 })
 
 const emit = defineEmits<{
@@ -52,7 +64,28 @@ const emit = defineEmits<{
   start: []
   hide: []
   share: []
+  looking: [on: boolean]
+  /** Noticing: open an article from a found rabbit hole's trail. */
+  go: [title: string]
 }>()
+
+/** Noticing: the rabbit holes found, the one the reader is in first, then earlier ones. */
+const foundHoles = computed(() => {
+  if (!props.noticing || props.ended) return []
+  const list = props.holes.map((steps, i) => ({ key: `hole-${props.holes.length - i}`, steps, current: false }))
+  return props.found ? [{ key: 'current', steps: props.steps, current: true }, ...list] : list
+})
+/*
+ * The switch only asks: turning it off may open "End this session?" first.
+ * If it's still on afterwards, redraw it so it doesn't look off.
+ */
+const switchKey = ref(0)
+function setLooking(on: boolean) {
+  emit('looking', on)
+  void nextTick(() => {
+    if (!props.ended !== on) switchKey.value++
+  })
+}
 
 /**
  * The step the reader is on — none while they're off the path, unless they
@@ -178,7 +211,10 @@ async function fitList() {
 
 let railObserver: ResizeObserver | null = null
 
-watch(() => [props.steps.length, props.current, props.ended, props.offPath, props.revisited], fitList)
+watch(
+  () => [props.steps.length, props.current, props.ended, props.offPath, props.revisited, props.found, props.justFound],
+  fitList,
+)
 onMounted(() => {
   fitList()
   window.addEventListener('resize', fitList)
@@ -217,7 +253,7 @@ function metaFor(title: string) {
         </button>
       </h2>
       <button
-        v-if="!props.ended && !props.readonly"
+        v-if="!props.noticing && !props.ended && !props.readonly"
         type="button"
         class="rabbit-hole__toggle"
         @click="emit('end')"
@@ -227,8 +263,69 @@ function metaFor(title: string) {
       </button>
     </div>
 
+    <!-- Noticing rabbit holes: a small switch with a line on what it's doing (or what it found). -->
+    <div v-if="props.noticing && !props.readonly" class="rabbit-hole__look">
+      <CdxToggleSwitch
+        class="rabbit-hole__switch"
+        :key="switchKey"
+        :model-value="!props.ended"
+        aria-label="Look for rabbit holes"
+        @update:model-value="setLooking"
+      />
+      <span class="rabbit-hole__status">Notify when I am in a rabbit hole</span>
+    </div>
+
+    <!--
+      Noticing: each rabbit hole found, as a trail like the one Start and End
+      keep (the one you're in on top, then earlier ones).
+    -->
+    <ul v-if="props.noticing && !props.readonly && foundHoles.length" class="rabbit-hole__holes">
+      <li v-for="hole in foundHoles" :key="hole.key" class="rabbit-hole__hole">
+        <ol class="rabbit-hole__list">
+          <li
+            v-for="(step, i) in hole.steps"
+            :key="`${i}-${step.title}`"
+            class="rabbit-hole__item"
+            :class="{ 'rabbit-hole__item--current': hole.current && i === hole.steps.length - 1 }"
+          >
+            <span v-if="i > 0" class="rabbit-hole__line rabbit-hole__line--up" aria-hidden="true" />
+            <span
+              v-if="i < hole.steps.length - 1"
+              class="rabbit-hole__line rabbit-hole__line--down"
+              aria-hidden="true"
+            />
+            <span class="rabbit-hole__marker" aria-hidden="true" />
+            <span class="rabbit-hole__text">
+              <span
+                v-if="hole.current && i === hole.steps.length - 1"
+                class="rabbit-hole__label"
+                aria-current="page"
+              >
+                {{ step.title }}
+              </span>
+              <a
+                v-else
+                class="rabbit-hole__label"
+                :href="`#${encodeURIComponent(step.title)}`"
+                @click.prevent="emit('go', step.title)"
+              >
+                {{ step.title }}
+              </a>
+              <span v-if="metaFor(step.title)" class="rabbit-hole__meta">
+                {{ metaFor(step.title) }}
+              </span>
+            </span>
+          </li>
+        </ol>
+        <p class="rabbit-hole__depth">
+          <template v-if="hole.current && props.justFound">Just found · </template>
+          {{ hole.steps.length - 1 }} links deep
+        </p>
+      </li>
+    </ul>
+
     <button
-      v-if="props.ended && !props.readonly"
+      v-else-if="props.ended && !props.readonly"
       type="button"
       class="rabbit-hole__start"
       @click="emit('start')"
@@ -237,7 +334,7 @@ function metaFor(title: string) {
       Start your rabbit hole
     </button>
 
-    <template v-if="!props.ended || props.readonly">
+    <template v-if="(!props.ended && !props.noticing) || props.readonly">
       <ol
         ref="listRef"
         class="rabbit-hole__list"
@@ -601,6 +698,60 @@ a.rabbit-hole__label:hover {
 
 .rabbit-hole__share .cdx-icon {
   color: inherit;
+}
+
+/* Noticing rabbit holes: a small switch at the start of a line of text. */
+.rabbit-hole__look {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-50, 8px);
+  margin-block-end: var(--spacing-50, 8px);
+  padding-block: var(--spacing-25, 4px);
+}
+
+.rabbit-hole__status {
+  color: var(--color-subtle);
+}
+
+/* Noticing: the rabbit holes found, each a trail, a line between them. */
+.rabbit-hole__holes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rabbit-hole__hole + .rabbit-hole__hole {
+  margin-block-start: var(--spacing-100, 16px);
+  padding-block-start: var(--spacing-100, 16px);
+  border-block-start: var(--border-width-base, 1px) solid var(--border-color-subtle);
+}
+
+/*
+ * A smaller Codex switch, about the height of a line of this text. Codex
+ * sizes it from --font-size-medium, so set that lower and lift the minimums.
+ */
+.rabbit-hole__switch {
+  --font-size-medium: 0.625rem;
+  flex: none;
+  margin: 0;
+  /* Centre it on the first line of text. */
+  margin-block-start: 1px;
+}
+
+.rabbit-hole__switch :deep(.cdx-toggle-switch__switch),
+.rabbit-hole__switch :deep(.cdx-toggle-switch__input) {
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.rabbit-hole__switch :deep(.cdx-toggle-switch__input) {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.rabbit-hole__switch :deep(.cdx-toggle-switch__switch__grip) {
+  min-inline-size: 0;
+  min-block-size: 0;
 }
 
 .rabbit-hole__depth {

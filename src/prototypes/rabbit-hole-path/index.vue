@@ -39,6 +39,7 @@ import { useClickstream } from './useClickstream'
 import { consumePageLoad } from './pageReload'
 import { useAlwaysLoggedIn } from './useLoggedIn'
 import { useRabbitHole, type Step } from './useRabbitHole'
+import { DEFAULT_VARIANT, setPrototypeHome, VARIANTS, type VariantName } from './variants'
 
 const START_ARTICLE = "Alice's Adventures in Wonderland"
 
@@ -53,11 +54,20 @@ if (webSkin.value !== 'auto') webSkin.value = 'auto'
 const user = useAlwaysLoggedIn()
 const isLoggedIn = computed(() => user.value !== 'logged-out')
 
-/* Prototype settings: show or hide each module. Both show on every load. */
-const showTrail = ref(true)
-const showPaths = ref(true)
-/** Let the reader start a sub-path from any step in the trail. Off by default. */
-const branching = ref(false)
+/*
+ * Each prototype option has its own address (e.g. /rabbit-hole-path/notify),
+ * a page that shows this one with `variant` set. See variants.ts.
+ */
+const props = defineProps<{ variant?: VariantName }>()
+const initial = props.variant ? VARIANTS[props.variant] : DEFAULT_VARIANT
+
+/* Prototype settings: show or hide each module. They start as the option's address sets them. */
+const showTrail = ref(initial.showTrail)
+const showPaths = ref(initial.showPaths)
+/** Let the reader start a sub-path from any step in the trail. */
+const branching = ref(initial.branching)
+/** One switch that looks for rabbit holes, in place of Start and End. */
+const noticing = ref(initial.noticing)
 
 /*
  * Mobile's bottom bar has a version for each feature and one for both; with
@@ -94,6 +104,8 @@ const MobileUserMenu = markRaw(
           'onUpdate:showPaths': (value: boolean) => (showPaths.value = value),
           branching: branching.value,
           'onUpdate:branching': (value: boolean) => (branching.value = value),
+          noticing: noticing.value,
+          'onUpdate:noticing': (value: boolean) => (noticing.value = value),
         })
     },
   }),
@@ -121,6 +133,7 @@ const sheetOpen = ref(false)
  */
 const route = useRoute()
 const router = useRouter()
+setPrototypeHome(route.path)
 
 /*
  * Opening the prototype afresh (refresh, typed URL, a link) starts over:
@@ -145,8 +158,41 @@ function titleFromQuery(): string | null {
   return raw ? raw.replace(/_/g, ' ') : null
 }
 
-const { steps, trail, depth, current, ended, offPath, revisited, article, visit, setLinks, end, start } =
-  useRabbitHole(titleFromQuery() ?? START_ARTICLE, branching)
+const {
+  steps,
+  trail,
+  depth,
+  current,
+  ended,
+  offPath,
+  revisited,
+  found,
+  foundAt,
+  holes,
+  article,
+  visit,
+  setLinks,
+  end,
+  start,
+} = useRabbitHole(titleFromQuery() ?? START_ARTICLE, branching, noticing)
+
+/*
+ * Noticing rabbit holes: turning the setting on switches looking on right
+ * away; either way round, whatever was being tracked starts over.
+ */
+watch(noticing, (on) => (on ? start() : end()))
+/* An option that starts with noticing on starts with the switch on, as turning the setting on does. */
+if (noticing.value) start()
+/** Tell the reader they're in a rabbit hole — on the page where it happened. */
+const justFound = computed(
+  () => noticing.value && found.value && !offPath.value && current.value === foundAt.value,
+)
+
+/** The switch: on starts looking, off ends (asking first, once there's a rabbit hole to lose). */
+function setLooking(on: boolean) {
+  if (on) start()
+  else requestStop()
+}
 
 const { paths } = useClickstream(article)
 
@@ -216,8 +262,17 @@ const stopDialogOpen = ref(false)
 /** Distinct pages in the trail, in the order first visited. */
 const trailPages = computed(() => [...new Set(trail.value)])
 
+/**
+ * What ending would lose. Usually the one trail; noticing rabbit holes, every
+ * one found (the one you're in first), not the links that didn't add up to one.
+ */
+const holesToKeep = computed<Step[][]>(() =>
+  noticing.value ? [...(found.value ? [steps.value] : []), ...holes.value] : [steps.value],
+)
+
 function requestStop() {
-  if (trail.value.length <= 1) {
+  // Nothing worth keeping yet: a single page, or no rabbit hole found.
+  if (trail.value.length <= 1 || (noticing.value && !holesToKeep.value.length)) {
     end()
     return
   }
@@ -230,10 +285,22 @@ function stopAndLose() {
 }
 
 function saveSession() {
-  const saved = createCollection(`${trail.value[0]} rabbit hole`, trailPages.value, depth.value)
+  // Each rabbit hole is its own saved item; the oldest first, a moment apart, so the newest sorts on top.
+  const now = Date.now()
+  const kept = [...holesToKeep.value].reverse()
+  const saved = kept.map((hole, i) => {
+    const titles = hole.map((s) => s.title)
+    return createCollection(
+      `${titles[0]} rabbit hole`,
+      [...new Set(titles)],
+      hole.length - 1,
+      new Date(now - (kept.length - 1 - i)).toISOString(),
+    )
+  })[kept.length - 1]
+  const many = kept.length > 1
   stopDialogOpen.value = false
   end()
-  toast.success('Your rabbit hole is saved to your saved items', {
+  toast.success(many ? 'Your rabbit holes are saved to your saved items' : 'Your rabbit hole is saved to your saved items', {
     autoDismiss: 6000,
     actionButton: { label: 'View', onClick: () => openSaved(saved.createdAt) },
   })
@@ -271,7 +338,7 @@ async function shareTrail(list: Step[] = steps.value): Promise<boolean> {
 }
 
 async function shareAndStop() {
-  if (!(await shareTrail())) return
+  if (!(await shareTrail(holesToKeep.value[0]))) return
   stopDialogOpen.value = false
   end()
 }
@@ -495,6 +562,7 @@ function onArticleClick(event: MouseEvent) {
             v-model:show-trail="showTrail"
             v-model:show-paths="showPaths"
             v-model:branching="branching"
+            v-model:noticing="noticing"
             skin="desktop"
           />
         </template>
@@ -550,10 +618,16 @@ function onArticleClick(event: MouseEvent) {
             :off-path="offPath"
             :revisited="revisited"
             :saved="savedArticles"
+            :noticing="noticing"
+            :found="found"
+            :just-found="justFound"
+            :holes="holes"
             hideable
             @revisit="revisit"
             @end="requestStop"
             @start="start"
+            @looking="setLooking"
+            @go="goTo"
             @hide="showTrail = false"
           />
           <CommonPaths
@@ -586,6 +660,9 @@ function onArticleClick(event: MouseEvent) {
       :paths="paths"
       :came-from="cameFrom"
       :less-traveled="lessTraveled"
+      :noticing="!savedHole && noticing"
+      :found="found"
+      :just-found="!savedHole && justFound"
       @start="start"
       @go="goTo"
     >
@@ -615,10 +692,16 @@ function onArticleClick(event: MouseEvent) {
         :off-path="offPath"
         :revisited="revisited"
         :saved="savedArticles"
+        :noticing="noticing"
+        :found="found"
+        :just-found="justFound"
+        :holes="holes"
         :fit="false"
         @revisit="revisit"
         @end="requestStop"
         @start="start"
+        @looking="setLooking"
+        @go="goTo"
       />
     </MobileTrailBar>
 
@@ -633,8 +716,14 @@ function onArticleClick(event: MouseEvent) {
       class="rabbit-holes__stop-dialog"
     >
       <p class="rabbit-holes__stop-body">
-        Your rabbit hole of {{ trailPages.length }} pages will be lost when you end it. Save this
-        session or share it before you go.
+        <template v-if="holesToKeep.length > 1">
+          Your {{ holesToKeep.length }} rabbit holes will be lost when you end this session. Save
+          them or share the latest before you go.
+        </template>
+        <template v-else>
+          Your rabbit hole of {{ new Set(holesToKeep[0]?.map((s) => s.title)).size }} pages will be
+          lost when you end it. Save this session or share it before you go.
+        </template>
       </p>
 
       <template #footer>

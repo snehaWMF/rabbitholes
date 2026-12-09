@@ -7,10 +7,12 @@
 import { CdxCheckbox } from '@wikimedia/codex'
 
 import { CLICKSTREAM_DATA_MONTH } from './useClickstream'
+import { RABBIT_HOLE_LINKS } from './useRabbitHole'
 
 const showTrail = defineModel<boolean>('showTrail', { required: true })
 const showPaths = defineModel<boolean>('showPaths', { required: true })
 const branching = defineModel<boolean>('branching', { required: true })
+const noticing = defineModel<boolean>('noticing', { required: true })
 </script>
 
 <template>
@@ -32,6 +34,13 @@ const branching = defineModel<boolean>('branching', { required: true })
         Multiple paths
         <template #description>
           Pick any article in your trail to start a new sub-path from it.
+        </template>
+      </CdxCheckbox>
+      <CdxCheckbox v-model="noticing" :disabled="!showTrail">
+        Notify rabbit hole
+        <template #description>
+          One switch in place of Start and End. It looks for rabbit holes as you read and tells you
+          when you're in one: {{ RABBIT_HOLE_LINKS }} links in a row.
         </template>
       </CdxCheckbox>
     </fieldset>
